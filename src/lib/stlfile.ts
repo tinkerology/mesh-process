@@ -185,21 +185,13 @@ export class STLFile {
      * @returns {boolean}
      */
     _isBinary(buffer: Buffer) {
-        const MAX_ASCII_CHAR_CODE = 127;
         const header_size = 84;
-        const str = buffer.toString();
+        const face_size = 50;
 
         if (buffer.length <= header_size) {
             return false; // an empty binary STL must be at least 84 bytes
         }
 
-        for (let i = 0, strLen = str.length; i < strLen; ++i) {
-            if (str.charCodeAt(i) > MAX_ASCII_CHAR_CODE) {
-                return true;
-            }
-        }
-
-        const face_size = 50;
         const n_faces = buffer.readUInt32LE(80);
 
         // An ASCII STL data must begin with 'solid ' as the first six bytes.
@@ -209,6 +201,25 @@ export class STLFile {
         // the number of triangles in a binary STL matches the expected file size.
 
         const expected_size = header_size + n_faces * face_size;
-        return buffer.length === expected_size;
+        if (buffer.length === expected_size) {
+            return true;
+        }
+
+        // ASCII STL files can carry UTF-8 names, for example "solid Würfel".
+        // A non-ASCII byte alone must not turn an ASCII file into binary.
+        const text = buffer.toString('utf8');
+        if (text.trimStart().startsWith('solid') && text.includes('facet')) {
+            return false;
+        }
+
+        // Fall back to the old rule: bytes above ASCII usually mean binary.
+        const MAX_ASCII_CHAR_CODE = 127;
+        for (let i = 0, strLen = text.length; i < strLen; ++i) {
+            if (text.charCodeAt(i) > MAX_ASCII_CHAR_CODE) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }
